@@ -26,10 +26,14 @@ app.get("/api/health", (req, res) => {
 
 // Authenticate / Register a user with approval system
 app.post("/api/auth/signup", async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password, secretKey } = req.body;
   
   if (!email || !password) {
     return res.status(400).json({ error: "Email and password are required." });
+  }
+
+  if (secretKey !== MASTER_LICENSE_KEY && secretKey !== process.env.VITE_SECRET_KEY && secretKey !== "unmanage2026") {
+    return res.status(403).json({ error: "Invalid registration secret key." });
   }
 
   if (supabase) {

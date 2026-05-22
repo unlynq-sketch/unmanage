@@ -29,6 +29,8 @@ interface SidebarProps {
 }
 
 export function Sidebar({ activeTab, setActiveTab, isMobileMenuOpen, setIsMobileMenuOpen, viewMode, setViewMode, onLogout, isAdmin, agencyProfile }: SidebarProps) {
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
   const allNavItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'clients', label: 'Clients', icon: Users },
@@ -127,12 +129,35 @@ export function Sidebar({ activeTab, setActiveTab, isMobileMenuOpen, setIsMobile
             </div>
           </div>
           
-          <button 
-            onClick={onLogout}
-            className="w-full py-1.5 px-3 bg-white/5 text-gray-300 border border-white/10 rounded-md hover:bg-white/10 hover:text-white transition-colors text-xs flex justify-between items-center"
-          >
-            Logout
-          </button>
+          {showLogoutConfirm ? (
+            <div className="w-full bg-white/5 border border-white/10 rounded-md p-3 text-center">
+              <p className="text-xs text-white mb-3">Confirm logout?</p>
+              <div className="flex gap-2">
+                <button 
+                  onClick={() => setShowLogoutConfirm(false)}
+                  className="flex-1 py-1 px-2 border border-white/10 rounded text-xs text-gray-400 hover:text-white transition-colors"
+                >
+                  Cancel
+                </button>
+                <button 
+                  onClick={() => {
+                    setShowLogoutConfirm(false);
+                    onLogout();
+                  }}
+                  className="flex-1 py-1 px-2 bg-red-500/20 text-red-400 rounded text-xs hover:bg-red-500/30 transition-colors"
+                >
+                  Confirm
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button 
+              onClick={() => setShowLogoutConfirm(true)}
+              className="w-full py-1.5 px-3 bg-white/5 text-gray-300 border border-white/10 rounded-md hover:bg-white/10 hover:text-white transition-colors text-xs flex justify-between items-center"
+            >
+              Logout
+            </button>
+          )}
         </div>
       </aside>
     </>

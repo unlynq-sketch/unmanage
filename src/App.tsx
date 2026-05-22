@@ -16,12 +16,18 @@ import { Login } from './components/auth/Login';
 import { motion, AnimatePresence } from 'motion/react';
 import { clientsData, invoicesData, tasksData, teamData } from './data/mock';
 import { Client, Transaction, Invoice, AgencyProfile, Task, TeamMember } from './types';
+import { auth, signOut } from './lib/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [isInitializing, setIsInitializing] = useState(true);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
+  
+  // To allow for the mock OTP screen in Login, we won't automatically trust Firebase Auth 
+  // on the fly unless it's initial load or OTP is completed.
+  const [hasCompletedOtp, setHasCompletedOtp] = useState(false);
   
   const [viewMode, setViewMode] = useState<'agency' | 'team'>('agency');
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -30,29 +36,30 @@ export default function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token');
-    if (token) {
-      fetch('/api/auth/me', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-      .then(res => res.json())
-      .then(data => {
-        if (data.user) {
-          setIsAuthenticated(true);
-          setUser(data.user);
-          if (data.user.email === 'unlynq@gmail.com') {
-            setViewMode('agency'); // admin is agency
-          }
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      // If we already verified OTP, or it's initial load and user is already logged in (remembered session)
+      if (firebaseUser) {
+        setUser({ id: firebaseUser.uid, email: firebaseUser.email, name: firebaseUser.displayName });
+        if (firebaseUser.email === 'unlynq@gmail.com') {
+          setViewMode('agency'); // admin is agency
         }
-      })
-      .catch(() => {
-        localStorage.removeItem('auth_token');
-      })
-      .finally(() => setIsInitializing(false));
-    } else {
+        // If it's the very first initialization, grant auth automatically (they logged in before)
+        if (isInitializing) {
+           setHasCompletedOtp(true);
+           setIsAuthenticated(true);
+        } else if (hasCompletedOtp) {
+           setIsAuthenticated(true);
+        }
+      } else {
+        setIsAuthenticated(false);
+        setUser(null);
+        setHasCompletedOtp(false);
+      }
       setIsInitializing(false);
-    }
-  }, []);
+    });
+    
+    return () => unsubscribe();
+  }, [isInitializing, hasCompletedOtp]);
 
   const [team, setTeam] = useState<TeamMember[]>(() => {
     try {
@@ -209,6 +216,7 @@ export default function App() {
               ) : (
                 <Login 
                   onSuccess={(newUser) => {
+                     setHasCompletedOtp(true);
                      setIsAuthenticated(true);
                      setUser(newUser);
                   }}
@@ -234,9 +242,12 @@ export default function App() {
           setIsMobileMenuOpen={setIsMobileMenuOpen}
           viewMode={viewMode}
           setViewMode={setViewMode}
-          onLogout={() => {
-            localStorage.removeItem('auth_token');
-            setIsAuthenticated(false);
+          onLogout={async () => {
+            try {
+              await signOut(auth);
+            } catch (err) {
+              console.error('Logout failed', err);
+            }
           }}
           isAdmin={user?.email === 'unlynq@gmail.com'}
           agencyProfile={agencyProfile}

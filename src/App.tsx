@@ -36,6 +36,7 @@ export default function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
+    let isInitialLoad = true;
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       // If we already verified OTP, or it's initial load and user is already logged in (remembered session)
       if (firebaseUser) {
@@ -43,23 +44,25 @@ export default function App() {
         if (firebaseUser.email === 'unlynq@gmail.com') {
           setViewMode('agency'); // admin is agency
         }
-        // If it's the very first initialization, grant auth automatically (they logged in before)
-        if (isInitializing) {
-           setHasCompletedOtp(true);
-           setIsAuthenticated(true);
-        } else if (hasCompletedOtp) {
-           setIsAuthenticated(true);
-        }
+        
+        setHasCompletedOtp((prev) => {
+           if (isInitialLoad || prev) {
+             setIsAuthenticated(true);
+             return true;
+           }
+           return prev;
+        });
       } else {
         setIsAuthenticated(false);
         setUser(null);
         setHasCompletedOtp(false);
       }
       setIsInitializing(false);
+      isInitialLoad = false;
     });
     
     return () => unsubscribe();
-  }, [isInitializing, hasCompletedOtp]);
+  }, []);
 
   const [team, setTeam] = useState<TeamMember[]>(() => {
     try {

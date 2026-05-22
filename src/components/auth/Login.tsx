@@ -37,6 +37,8 @@ export function Login({ onSuccess, onSwitchToSignup }: LoginProps) {
     } catch (err: any) {
       if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found') {
         setError('User is not registered or credentials do not match.');
+      } else if (err.code === 'auth/operation-not-allowed') {
+        setError('Email/Password login is not enabled in the Firebase Console. You must enable it under Authentication > Sign-in method.');
       } else {
         setError(err.message || 'Login failed');
       }

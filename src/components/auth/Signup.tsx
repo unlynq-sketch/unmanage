@@ -37,6 +37,8 @@ export function Signup({ onSuccess, onSwitchToLogin }: SignupProps) {
     } catch (err: any) {
       if (err.code === 'auth/email-already-in-use') {
         setError('A user is already registered with this email.');
+      } else if (err.code === 'auth/operation-not-allowed') {
+        setError('Email/Password registration is not enabled in your Firebase Console. Please enable it under Authentication > Sign-in method.');
       } else {
         setError(err.message || 'Signup failed');
       }

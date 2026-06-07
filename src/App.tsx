@@ -13,6 +13,7 @@ import { Chat } from './components/dashboard/Chat';
 import { AdminPanel } from './components/dashboard/AdminPanel';
 import { Signup } from './components/auth/Signup';
 import { Login } from './components/auth/Login';
+import { FeedbackModal } from './components/dashboard/FeedbackModal';
 import { motion, AnimatePresence } from 'motion/react';
 import { clientsData, invoicesData, tasksData, teamData } from './data/mock';
 import { Client, Transaction, Invoice, AgencyProfile, Task, TeamMember } from './types';
@@ -25,40 +26,26 @@ export default function App() {
   const [isInitializing, setIsInitializing] = useState(true);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   
-  // To allow for the mock OTP screen in Login, we won't automatically trust Firebase Auth 
-  // on the fly unless it's initial load or OTP is completed.
-  const [hasCompletedOtp, setHasCompletedOtp] = useState(false);
-  
   const [viewMode, setViewMode] = useState<'agency' | 'team'>('agency');
   const [activeTab, setActiveTab] = useState('dashboard');
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [selectedChatUserId, setSelectedChatUserId] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
 
   useEffect(() => {
-    let isInitialLoad = true;
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      // If we already verified OTP, or it's initial load and user is already logged in (remembered session)
       if (firebaseUser) {
         setUser({ id: firebaseUser.uid, email: firebaseUser.email, name: firebaseUser.displayName });
         if (firebaseUser.email === 'unlynq@gmail.com') {
           setViewMode('agency'); // admin is agency
         }
-        
-        setHasCompletedOtp((prev) => {
-           if (isInitialLoad || prev) {
-             setIsAuthenticated(true);
-             return true;
-           }
-           return prev;
-        });
+        setIsAuthenticated(true);
       } else {
         setIsAuthenticated(false);
         setUser(null);
-        setHasCompletedOtp(false);
       }
       setIsInitializing(false);
-      isInitialLoad = false;
     });
     
     return () => unsubscribe();
@@ -219,7 +206,6 @@ export default function App() {
               ) : (
                 <Login 
                   onSuccess={(newUser) => {
-                     setHasCompletedOtp(true);
                      setIsAuthenticated(true);
                      setUser(newUser);
                   }}
@@ -260,6 +246,7 @@ export default function App() {
           <Header 
             onMenuClick={() => setIsMobileMenuOpen(true)}
             title={activeTab === 'dashboard' ? 'Overview' : activeTab}
+            onFeedbackClick={() => setIsFeedbackModalOpen(true)}
           />
           
           <div className={cn("flex-1 overflow-x-hidden flex flex-col", activeTab === 'messages' ? "p-0 sm:p-4 md:p-6" : "p-4 md:p-8")}>
@@ -293,6 +280,7 @@ export default function App() {
             </div>
           </div>
         </main>
+        <FeedbackModal isOpen={isFeedbackModalOpen} onClose={() => setIsFeedbackModalOpen(false)} />
       </div>
     </>
   );

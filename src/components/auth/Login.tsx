@@ -13,9 +13,30 @@ export function Login({ onSuccess, onSwitchToSignup }: LoginProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [step, setStep] = useState<'login' | 'otp'>('login');
-  const [otp, setOtp] = useState(['', '', '', '', '', '']);
-  const [pendingUser, setPendingUser] = useState<any>(null);
+  const [resetEmailSent, setResetEmailSent] = useState(false);
+
+  const handleForgotPassword = async () => {
+    if (!email) {
+      setError("Please enter your email address to reset password.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    setResetEmailSent(false);
+    try {
+      const { auth, sendPasswordResetEmail } = await import('../../lib/firebase');
+      await sendPasswordResetEmail(auth, email);
+      setResetEmailSent(true);
+    } catch (err: any) {
+      if (err.code === 'auth/user-not-found') {
+        setError('No user found with this email.');
+      } else {
+        setError(err.message || 'Failed to send reset email');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,17 +47,16 @@ export function Login({ onSuccess, onSwitchToSignup }: LoginProps) {
       const { auth, signInWithEmailAndPassword } = await import('../../lib/firebase');
       const result = await signInWithEmailAndPassword(auth, email, password);
 
-      setPendingUser({
+      onSuccess({
         id: result.user.uid,
         email: result.user.email,
         name: result.user.displayName,
         photoURL: result.user.photoURL,
       });
-      setStep('otp'); // Simulate stepping into 2FA/OTP
       
     } catch (err: any) {
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found') {
-        setError('User is not registered or credentials do not match.');
+      if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
+        setError('Invalid credentials. If you signed up with Google, use "Continue with Google" or set a password using "Forgot password".');
       } else if (err.code === 'auth/operation-not-allowed') {
         setError('Email/Password login is not enabled in the Firebase Console. You must enable it under Authentication > Sign-in method.');
       } else {
@@ -47,26 +67,6 @@ export function Login({ onSuccess, onSwitchToSignup }: LoginProps) {
     }
   };
 
-  const handleOtpSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      onSuccess(pendingUser);
-    }, 1000);
-  };
-
-  const handleOtpChange = (index: number, value: string) => {
-    if (value.length > 1) value = value[0];
-    const newOtp = [...otp];
-    newOtp[index] = value;
-    setOtp(newOtp);
-    if (value && index < 5) {
-      const nextInput = document.getElementById(`otp-${index + 1}`);
-      nextInput?.focus();
-    }
-  };
-
   const handleGoogleLogin = async () => {
     try {
       setLoading(true);
@@ -74,17 +74,18 @@ export function Login({ onSuccess, onSwitchToSignup }: LoginProps) {
       const { auth, googleProvider, signInWithPopup } = await import('../../lib/firebase');
       const result = await signInWithPopup(auth, googleProvider);
       
-      // Simulate checking if the user is approved
-      // In a real app we'd verify their role or existence in our database here
-      setPendingUser({
+      onSuccess({
         id: result.user.uid,
         email: result.user.email,
         name: result.user.displayName,
         photoURL: result.user.photoURL,
       });
-      setStep('otp');
     } catch (err: any) {
-      setError(err.message || 'Google Sign-In failed');
+      if (err.code === 'auth/unauthorized-domain') {
+        setError('This domain is not authorized for Google Sign-In. Add it in Firebase Console > Authentication > Settings > Authorized domains.');
+      } else {
+        setError(err.message || 'Google Sign-In failed');
+      }
     } finally {
       setLoading(false);
     }
@@ -93,14 +94,13 @@ export function Login({ onSuccess, onSwitchToSignup }: LoginProps) {
   return (
     <div className="bg-[#111b21] p-8 rounded-2xl border border-white/5 max-w-md w-full shadow-2xl relative z-20 overflow-hidden">
       <AnimatePresence mode="wait">
-        {step === 'login' ? (
-          <motion.div 
-            key="login"
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-          >
-            <div className="mb-8 text-center">
+        <motion.div 
+          key="login"
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -20 }}
+        >
+          <div className="mb-8 text-center">
               <h1 className="text-3xl font-bold text-white tracking-tight mb-2">Welcome Back</h1>
               <p className="text-gray-400 text-sm">Log in to open your dashboard</p>
             </div>
@@ -113,6 +113,17 @@ export function Login({ onSuccess, onSwitchToSignup }: LoginProps) {
               >
                 <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
                 <p className="text-sm text-red-200">{error}</p>
+              </motion.div>
+            )}
+
+            {resetEmailSent && (
+              <motion.div 
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="mb-6 p-3 bg-green-500/10 border border-green-500/20 rounded-xl flex items-start gap-3"
+              >
+                <ShieldCheck className="w-5 h-5 text-green-400 flex-shrink-0 mt-0.5" />
+                <p className="text-sm text-green-200">Password reset email sent! Check your inbox.</p>
               </motion.div>
             )}
 
@@ -133,7 +144,16 @@ export function Login({ onSuccess, onSwitchToSignup }: LoginProps) {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-gray-400 mb-1.5 ml-1">Password</label>
+                <div className="flex items-center justify-between mb-1.5 px-1">
+                  <label className="text-xs font-medium text-gray-400">Password</label>
+                  <button 
+                    type="button" 
+                    onClick={handleForgotPassword}
+                    className="text-xs text-[#0ca3e5] hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
                   <input
@@ -188,54 +208,16 @@ export function Login({ onSuccess, onSwitchToSignup }: LoginProps) {
               Continue with Google
             </button>
             
-            <div className="mt-8 text-center">
-              <button 
-                onClick={onSwitchToSignup}
-                type="button"
-                className="text-xs text-gray-400 hover:text-white transition-colors"
-              >
-                Don't have an account? <span className="text-[#0ca3e5]">Sign up</span>
-              </button>
-            </div>
-          </motion.div>
-        ) : (
-          <motion.div 
-            key="otp"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="text-center"
-          >
-            <div className="w-16 h-16 mx-auto bg-[#0ca3e5]/20 rounded-full flex items-center justify-center mb-6">
-               <ShieldCheck className="w-8 h-8 text-[#0ca3e5]" />
-            </div>
-            <h2 className="text-2xl font-bold text-white mb-2">Two-Factor Authentication</h2>
-            <p className="text-gray-400 text-sm mb-8">Enter the 6-digit code sent to your device.</p>
-            
-            <form onSubmit={handleOtpSubmit}>
-              <div className="flex justify-center gap-2 mb-8">
-                {otp.map((digit, idx) => (
-                  <input
-                    key={idx}
-                    id={`otp-${idx}`}
-                    type="text"
-                    maxLength={1}
-                    value={digit}
-                    onChange={(e) => handleOtpChange(idx, e.target.value)}
-                    className="w-12 h-14 bg-black/40 border border-white/10 rounded-xl text-center text-xl text-white font-bold focus:outline-none focus:border-[#0ca3e5]/50 transition-colors"
-                  />
-                ))}
-              </div>
-              
-              <button
-                type="submit"
-                disabled={loading || otp.join('').length < 6}
-                className="w-full flex items-center justify-center gap-2 py-3 bg-[#0ca3e5] text-[#011017] text-sm font-bold rounded-xl hover:brightness-110 transition-all shadow-[0_0_15px_rgba(12,163,229,0.2)] disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Verify Code'}
-              </button>
-            </form>
-          </motion.div>
-        )}
+          <div className="mt-8 text-center">
+            <button 
+              onClick={onSwitchToSignup}
+              type="button"
+              className="text-xs text-gray-400 hover:text-white transition-colors"
+            >
+              Don't have an account? <span className="text-[#0ca3e5]">Sign up</span>
+            </button>
+          </div>
+        </motion.div>
       </AnimatePresence>
     </div>
   );

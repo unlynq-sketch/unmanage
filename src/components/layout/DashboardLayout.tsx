@@ -167,9 +167,10 @@ export function Sidebar({ activeTab, setActiveTab, isMobileMenuOpen, setIsMobile
 interface HeaderProps {
   onMenuClick: () => void;
   title: string;
+  onFeedbackClick?: () => void;
 }
 
-export function Header({ onMenuClick, title }: HeaderProps) {
+export function Header({ onMenuClick, title, onFeedbackClick }: HeaderProps) {
   return (
     <header className="h-[72px] border-b border-white/5 bg-[#011017]/80 backdrop-blur-md sticky top-0 z-10 flex items-center justify-between px-4 md:px-8">
       <div className="flex items-center gap-4 text-white">
@@ -183,7 +184,10 @@ export function Header({ onMenuClick, title }: HeaderProps) {
       </div>
       
       <div className="flex items-center gap-3 sm:gap-4">
-        <button className="hidden sm:flex items-center gap-2 px-3 py-1.5 text-xs text-gray-300 border border-white/10 rounded-md hover:bg-white/5 transition-colors">
+        <button 
+          onClick={onFeedbackClick}
+          className="hidden sm:flex items-center gap-2 px-3 py-1.5 text-xs text-gray-300 border border-white/10 rounded-md hover:bg-white/5 transition-colors"
+        >
           <MessageSquare size={14} /> Feedback
         </button>
         <div className="relative cursor-pointer flex items-center justify-center w-8 h-8 bg-white/5 rounded-full hover:bg-white/10 transition-colors">

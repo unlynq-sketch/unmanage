@@ -68,7 +68,11 @@ export function Signup({ onSuccess, onSwitchToLogin }: SignupProps) {
         onSwitchToLogin();
       }, 2000);
     } catch (err: any) {
-      setError(err.message || 'Google Sign-Up failed');
+      if (err.code === 'auth/unauthorized-domain') {
+        setError('This domain is not authorized for Google Sign-In. Add it in Firebase Console > Authentication > Settings > Authorized domains.');
+      } else {
+        setError(err.message || 'Google Sign-Up failed');
+      }
     } finally {
       setLoading(false);
     }

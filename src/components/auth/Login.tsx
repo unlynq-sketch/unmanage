@@ -44,8 +44,14 @@ export function Login({ onSuccess, onSwitchToSignup }: LoginProps) {
     setError(null);
 
     try {
-      const { auth, signInWithEmailAndPassword } = await import('../../lib/firebase');
+      const { auth, db, signInWithEmailAndPassword } = await import('../../lib/firebase');
+      const { doc, setDoc } = await import('firebase/firestore');
       const result = await signInWithEmailAndPassword(auth, email, password);
+
+      // Update last login
+      await setDoc(doc(db, 'users', result.user.uid), {
+        lastLoginAt: new Date().toISOString()
+      }, { merge: true });
 
       onSuccess({
         id: result.user.uid,
@@ -71,9 +77,19 @@ export function Login({ onSuccess, onSwitchToSignup }: LoginProps) {
     try {
       setLoading(true);
       setError(null);
-      const { auth, googleProvider, signInWithPopup } = await import('../../lib/firebase');
+      const { auth, db, googleProvider, signInWithPopup } = await import('../../lib/firebase');
+      const { doc, setDoc } = await import('firebase/firestore');
       const result = await signInWithPopup(auth, googleProvider);
       
+      // Save or update user profile to Firestore
+      await setDoc(doc(db, 'users', result.user.uid), {
+        id: result.user.uid,
+        email: result.user.email || null,
+        name: result.user.displayName || (result.user.email ? result.user.email.split('@')[0] : 'User'),
+        photoURL: result.user.photoURL || null,
+        lastLoginAt: new Date().toISOString()
+      }, { merge: true });
+
       onSuccess({
         id: result.user.uid,
         email: result.user.email,

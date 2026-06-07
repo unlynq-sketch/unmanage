@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { TeamMember } from '../../types';
+import { TeamMember, AuthUser } from '../../types';
 import { MessageSquare, MoreHorizontal, Plus, Edit2, Trash2, X, Briefcase, Star, Clock, Send } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
@@ -7,12 +7,17 @@ interface TeamListProps {
   team: TeamMember[];
   setTeam: (team: TeamMember[]) => void;
   onMessage: (memberId: string) => void;
+  currentUser?: AuthUser;
 }
 
-export function TeamList({ team, setTeam, onMessage }: TeamListProps) {
+export function TeamList({ team, setTeam, onMessage, currentUser }: TeamListProps) {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
   const [memberToDelete, setMemberToDelete] = useState<TeamMember | null>(null);
+  
+  const canEditTeam = currentUser?.accountType === 'agency' || 
+                      (currentUser?.accountType === 'team' && currentUser?.teamRole === 'cofounder') || 
+                      currentUser?.email === 'unlynq@gmail.com';
 
   const handleSaveMember = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -56,33 +61,37 @@ export function TeamList({ team, setTeam, onMessage }: TeamListProps) {
           <h3 className="font-semibold text-lg text-white">Team Members</h3>
           <p className="text-sm text-muted">Manage your agency's talent pool</p>
         </div>
-        <button 
-          onClick={() => { setEditingMember(null); setIsAddModalOpen(true); }}
-          className="bg-[#0ca3e5] text-[#011017] px-4 py-2 rounded-lg text-sm font-bold hover:brightness-110 transition-all flex items-center gap-2"
-        >
-          <Plus size={16} /> Add Member
-        </button>
+        {canEditTeam && (
+          <button 
+            onClick={() => { setEditingMember(null); setIsAddModalOpen(true); }}
+            className="bg-[#0ca3e5] text-[#011017] px-4 py-2 rounded-lg text-sm font-bold hover:brightness-110 transition-all flex items-center gap-2"
+          >
+            <Plus size={16} /> Add Member
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
         {team.map((member) => (
           <div key={member.id} className="bg-white/5 border border-white/10 rounded-xl p-6 transition-all group relative hover:border-white/20 hover:bg-white/10 flex flex-col h-full">
-            <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button 
-                onClick={() => { setEditingMember(member); setIsAddModalOpen(true); }}
-                className="p-1.5 text-muted hover:text-[#0ca3e5] hover:bg-[#0ca3e5]/10 rounded-md transition-colors"
-                title="Edit"
-              >
-                <Edit2 size={14} />
-              </button>
-              <button 
-                onClick={() => setMemberToDelete(member)}
-                className="p-1.5 text-muted hover:text-red-400 hover:bg-red-500/10 rounded-md transition-colors"
-                title="Delete"
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
+            {canEditTeam && (
+              <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                <button 
+                  onClick={() => { setEditingMember(member); setIsAddModalOpen(true); }}
+                  className="p-1.5 text-muted hover:text-[#0ca3e5] hover:bg-[#0ca3e5]/10 rounded-md transition-colors bg-white/5 backdrop-blur-sm"
+                  title="Edit"
+                >
+                  <Edit2 size={14} />
+                </button>
+                <button 
+                  onClick={() => setMemberToDelete(member)}
+                  className="p-1.5 text-muted hover:text-red-400 hover:bg-red-500/10 rounded-md transition-colors bg-white/5 backdrop-blur-sm"
+                  title="Delete"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            )}
             
             <div className="flex flex-col items-center text-center mt-2 flex-grow">
               <div className="relative">

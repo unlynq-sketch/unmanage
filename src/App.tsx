@@ -13,20 +13,21 @@ import { Chat } from './components/dashboard/Chat';
 import { AdminPanel } from './components/dashboard/AdminPanel';
 import { Signup } from './components/auth/Signup';
 import { Login } from './components/auth/Login';
+import { Onboarding } from './components/auth/Onboarding';
 import { FeedbackModal } from './components/dashboard/FeedbackModal';
 import { motion, AnimatePresence } from 'motion/react';
 import { clientsData, invoicesData, tasksData, teamData } from './data/mock';
-import { Client, Transaction, Invoice, AgencyProfile, Task, TeamMember } from './types';
-import { auth, signOut } from './lib/firebase';
+import { Client, Transaction, Invoice, AgencyProfile, Task, TeamMember, AuthUser } from './types';
+import { auth, db, signOut } from './lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   
-  const [viewMode, setViewMode] = useState<'agency' | 'team'>('agency');
   const [activeTab, setActiveTab] = useState('dashboard');
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [selectedChatUserId, setSelectedChatUserId] = useState<string | null>(null);
@@ -34,12 +35,37 @@ export default function App() {
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
-        setUser({ id: firebaseUser.uid, email: firebaseUser.email, name: firebaseUser.displayName });
-        if (firebaseUser.email === 'unlynq@gmail.com') {
-          setViewMode('agency'); // admin is agency
+        try {
+          const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
+          const userData = userDoc.exists() ? userDoc.data() : {
+            id: firebaseUser.uid, 
+            email: firebaseUser.email, 
+            name: firebaseUser.displayName,
+            photoURL: firebaseUser.photoURL,
+          };
+          
+          const authUser = { ...userData, id: firebaseUser.uid } as AuthUser;
+          setUser(authUser);
+          
+          if (!authUser.onboarded) {
+             // Leave it. It will be handled in render
+          } else {
+             // Adjust default tab based on account type
+             if (authUser.accountType === 'team' && authUser.teamRole !== 'cofounder' && authUser.teamRole !== 'finance') {
+               setActiveTab('tasks');
+             } else if (authUser.accountType === 'team' && authUser.teamRole === 'finance') {
+               // Finance roles start at clients normally
+               setActiveTab('clients');
+             }
+          }
+
+        } catch (error) {
+          console.error("Error fetching user profile:", error);
+          setUser({ id: firebaseUser.uid, email: firebaseUser.email || '', name: firebaseUser.displayName || 'User' } as AuthUser);
         }
+        
         setIsAuthenticated(true);
       } else {
         setIsAuthenticated(false);
@@ -164,8 +190,8 @@ export default function App() {
       case 'finance': return <FinanceOverview transactions={transactions} setTransactions={setTransactions} clients={clients} />;
       case 'clients': return selectedClientId ? <ClientDetail clientId={selectedClientId} clients={clientsWithLTV} onBack={() => setSelectedClientId(null)} invoices={invoices} setInvoices={setInvoices} /> : <ClientsList clients={clientsWithLTV} setClients={setClients} onClientSelect={setSelectedClientId} />;
       case 'tasks': return <TasksList tasks={tasks} setTasks={setTasks} clients={clients} team={team} />;
-      case 'team': return <TeamList team={team} setTeam={setTeam} onMessage={(memberId) => { setSelectedChatUserId(memberId); setActiveTab('messages'); }} />;
-      case 'messages': return <Chat team={team} selectedUserId={selectedChatUserId} setSelectedUserId={setSelectedChatUserId} />;
+      case 'team': return <TeamList team={team} setTeam={setTeam} currentUser={user || undefined} onMessage={(memberId) => { setSelectedChatUserId(memberId); setActiveTab('messages'); }} />;
+      case 'messages': return <Chat team={team} selectedUserId={selectedChatUserId} setSelectedUserId={setSelectedChatUserId} currentUser={user} />;
       case 'invoices': return <InvoicesList invoices={invoices} setInvoices={setInvoices} clients={clients} transactions={transactions} setTransactions={setTransactions} agencyProfile={agencyProfile} />;
       case 'admin': return user?.email === 'unlynq@gmail.com' ? <AdminPanel /> : <Overview invoices={invoices} transactions={transactions} clients={clients} />;
       case 'settings': return <Settings agencyProfile={agencyProfile} setAgencyProfile={setAgencyProfile} />;
@@ -224,13 +250,28 @@ export default function App() {
       <div className="bg-shape-1"></div>
       <div className="bg-shape-2"></div>
       <div className="min-h-screen bg-[#011017] flex text-foreground font-sans selection:bg-[#0ca3e5] selection:text-[#011017] relative z-10 w-full overflow-hidden">
+        {user && !user.onboarded && (
+          <Onboarding 
+            user={user} 
+            onComplete={(updates) => {
+              const updatedUser = { ...user, ...updates } as AuthUser;
+              setUser(updatedUser);
+              if (updatedUser.accountType === 'team') {
+                if (updatedUser.teamRole === 'finance') setActiveTab('clients');
+                else if (updatedUser.teamRole === 'cofounder') setActiveTab('dashboard');
+                else setActiveTab('tasks');
+              } else {
+                setActiveTab('dashboard');
+              }
+            }} 
+          />
+        )}
         <Sidebar 
           activeTab={activeTab} 
           setActiveTab={handleTabChange} 
           isMobileMenuOpen={isMobileMenuOpen}
           setIsMobileMenuOpen={setIsMobileMenuOpen}
-          viewMode={viewMode}
-          setViewMode={setViewMode}
+          currentUser={user}
           onLogout={async () => {
             try {
               await signOut(auth);

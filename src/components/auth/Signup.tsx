@@ -27,8 +27,19 @@ export function Signup({ onSuccess, onSwitchToLogin }: SignupProps) {
         throw new Error('Invalid Secret Invite Key.');
       }
       
-      const { auth, createUserWithEmailAndPassword } = await import('../../lib/firebase');
+      const { auth, db, createUserWithEmailAndPassword } = await import('../../lib/firebase');
+      const { doc, setDoc } = await import('firebase/firestore');
+      
       const result = await createUserWithEmailAndPassword(auth, email, password);
+
+      // Save user profile to Firestore
+      await setDoc(doc(db, 'users', result.user.uid), {
+        id: result.user.uid,
+        email: result.user.email || email,
+        name: result.user.displayName || (result.user.email ? result.user.email.split('@')[0] : email.split('@')[0]), // Give a default name
+        photoURL: result.user.photoURL || null,
+        createdAt: new Date().toISOString()
+      }, { merge: true });
 
       setSuccessMsg('Account created successfully.');
       setTimeout(() => {
@@ -60,9 +71,20 @@ export function Signup({ onSuccess, onSwitchToLogin }: SignupProps) {
       }
 
       setLoading(true);
-      const { auth, googleProvider, signInWithPopup } = await import('../../lib/firebase');
+      const { auth, db, googleProvider, signInWithPopup } = await import('../../lib/firebase');
+      const { doc, setDoc } = await import('firebase/firestore');
+      
       const result = await signInWithPopup(auth, googleProvider);
       
+      // Save user profile to Firestore
+      await setDoc(doc(db, 'users', result.user.uid), {
+        id: result.user.uid,
+        email: result.user.email || null,
+        name: result.user.displayName || (result.user.email ? result.user.email.split('@')[0] : 'User'),
+        photoURL: result.user.photoURL || null,
+        createdAt: new Date().toISOString()
+      }, { merge: true });
+
       setSuccessMsg('Google Account registered and approved successfully.');
       setTimeout(() => {
         onSwitchToLogin();

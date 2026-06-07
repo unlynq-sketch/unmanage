@@ -1,3 +1,13 @@
+export type AuthUser = {
+  id: string;
+  email: string;
+  name: string;
+  photoURL?: string;
+  accountType?: 'freelancer' | 'agency' | 'team';
+  teamRole?: 'cofounder' | 'finance' | 'standard';
+  onboarded?: boolean;
+};
+
 export type Project = {
   id: string;
   name: string;
@@ -78,9 +88,12 @@ export type TeamMember = {
 export type ChatMessage = {
   id: string;
   senderId: string;
+  senderName?: string;
+  senderAvatar?: string;
   receiverId: string;
   content: string;
   timestamp: string;
+  displayTime?: string;
   attachment?: {
     type: 'image' | 'file' | 'video' | 'audio';
     url: string;

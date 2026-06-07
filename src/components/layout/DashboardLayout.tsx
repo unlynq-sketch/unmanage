@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { cn } from '../../lib/utils';
-import { AgencyProfile } from '../../types';
+import { AgencyProfile, AuthUser } from '../../types';
 import {
   LayoutDashboard,
   Users,
@@ -21,14 +21,13 @@ interface SidebarProps {
   setActiveTab: (tab: string) => void;
   isMobileMenuOpen: boolean;
   setIsMobileMenuOpen: (open: boolean) => void;
-  viewMode: 'agency' | 'team';
-  setViewMode: (mode: 'agency' | 'team') => void;
   onLogout: () => void;
   isAdmin?: boolean;
   agencyProfile?: AgencyProfile;
+  currentUser?: AuthUser;
 }
 
-export function Sidebar({ activeTab, setActiveTab, isMobileMenuOpen, setIsMobileMenuOpen, viewMode, setViewMode, onLogout, isAdmin, agencyProfile }: SidebarProps) {
+export function Sidebar({ activeTab, setActiveTab, isMobileMenuOpen, setIsMobileMenuOpen, onLogout, isAdmin, agencyProfile, currentUser }: SidebarProps) {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   const allNavItems = [
@@ -47,9 +46,24 @@ export function Sidebar({ activeTab, setActiveTab, isMobileMenuOpen, setIsMobile
   
   allNavItems.push({ id: 'settings', label: 'Settings', icon: Settings });
 
-  const navItems = viewMode === 'team' 
-    ? allNavItems.filter(item => ['tasks', 'messages', 'settings'].includes(item.id))
-    : allNavItems;
+  let allowedTabs: string[] = [];
+  if (currentUser?.accountType === 'freelancer') {
+    allowedTabs = ['dashboard', 'clients', 'invoices', 'finance', 'tasks', 'settings'];
+  } else if (currentUser?.accountType === 'agency') {
+    allowedTabs = ['dashboard', 'clients', 'invoices', 'finance', 'tasks', 'team', 'messages', 'settings'];
+  } else if (currentUser?.accountType === 'team') {
+    if (currentUser?.teamRole === 'cofounder') {
+      allowedTabs = ['dashboard', 'clients', 'invoices', 'finance', 'tasks', 'team', 'messages', 'settings'];
+    } else if (currentUser?.teamRole === 'finance') {
+      allowedTabs = ['clients', 'invoices', 'finance', 'tasks', 'team', 'messages', 'settings'];
+    } else {
+      allowedTabs = ['tasks', 'team', 'messages', 'settings'];
+    }
+  } else {
+    allowedTabs = ['dashboard', 'clients', 'invoices', 'finance', 'tasks', 'team', 'messages', 'settings']; // fallback
+  }
+
+  const navItems = allNavItems.filter(item => allowedTabs.includes(item.id) || item.id === 'admin');
 
   return (
     <>
@@ -124,8 +138,8 @@ export function Sidebar({ activeTab, setActiveTab, isMobileMenuOpen, setIsMobile
               </div>
             )}
             <div className="flex flex-col text-left flex-1">
-              <span className="text-xs font-semibold text-white whitespace-nowrap overflow-hidden text-ellipsis max-w-[120px]">{agencyProfile?.name || 'Marcus'}</span>
-              <span className="text-[10px] text-gray-400 capitalize">{viewMode} Mode</span>
+              <span className="text-xs font-semibold text-white whitespace-nowrap overflow-hidden text-ellipsis max-w-[120px]">{currentUser?.name || agencyProfile?.name || 'User'}</span>
+              <span className="text-[10px] text-gray-400 capitalize">{currentUser?.accountType || 'Workspace'}</span>
             </div>
           </div>
           

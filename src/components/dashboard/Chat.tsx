@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { TeamMember, ChatMessage } from "../../types";
+import { db } from "../../lib/firebase";
+import { collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, setDoc } from "firebase/firestore";
 import {
   Search,
   MoreVertical,
@@ -14,6 +16,7 @@ import {
   MessageSquare,
   Edit2,
   Trash2,
+  Users
 } from "lucide-react";
 import { cn } from "../../lib/utils";
 
@@ -21,6 +24,7 @@ interface ChatProps {
   team: TeamMember[];
   selectedUserId: string | null;
   setSelectedUserId: (id: string | null) => void;
+  currentUser: any;
 }
 
 const mockMessages: Record<string, ChatMessage[]> = {
@@ -58,21 +62,24 @@ const mockMessages: Record<string, ChatMessage[]> = {
   ],
 };
 
-export function Chat({ team, selectedUserId, setSelectedUserId }: ChatProps) {
-  const [messages, setMessages] = useState<Record<string, ChatMessage[]>>(
-    () => {
-      try {
-        const saved = localStorage.getItem("agency_chat_messages");
-        return saved ? JSON.parse(saved) : mockMessages;
-      } catch {
-        return mockMessages;
-      }
-    },
-  );
+export function Chat({ team, selectedUserId, setSelectedUserId, currentUser }: ChatProps) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const activeChannelId = selectedUserId || 'team_chat';
 
   useEffect(() => {
-    localStorage.setItem("agency_chat_messages", JSON.stringify(messages));
-  }, [messages]);
+    if (!currentUser) return;
+
+    const q = query(collection(db, "messages"), orderBy("timestamp", "asc"));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const fetchedMessages: ChatMessage[] = [];
+      snapshot.forEach((doc) => {
+        fetchedMessages.push({ id: doc.id, ...doc.data() } as ChatMessage);
+      });
+      setMessages(fetchedMessages);
+    });
+
+    return () => unsubscribe();
+  }, [currentUser]);
 
   const [inputMessage, setInputMessage] = useState("");
   const [showAttachmentMenu, setShowAttachmentMenu] = useState(false);
@@ -80,8 +87,23 @@ export function Chat({ team, selectedUserId, setSelectedUserId }: ChatProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const selectedUser = team.find((m) => m.id === selectedUserId);
-  const currentMessages = selectedUserId ? messages[selectedUserId] || [] : [];
+  const teamChannel: any = {
+    id: "team_chat",
+    name: "Team Channel",
+    role: "Global team chat",
+    avatar: "https://ui-avatars.com/api/?name=Team&background=0ca3e5&color=fff",
+    status: 'active'
+  };
+
+  const selectedUser = activeChannelId === 'team_chat' ? teamChannel : team.find((m) => m.id === activeChannelId);
+
+  const currentMessages = messages.filter(msg => {
+    if (activeChannelId === 'team_chat') {
+      return msg.receiverId === 'team_chat';
+    }
+    return (msg.senderId === currentUser?.id && msg.receiverId === activeChannelId) || 
+           (msg.senderId === activeChannelId && msg.receiverId === currentUser?.id);
+  });
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -93,48 +115,37 @@ export function Chat({ team, selectedUserId, setSelectedUserId }: ChatProps) {
     scrollToBottom();
   }, [currentMessages]);
 
-  const handleSendMessage = (e?: React.FormEvent) => {
+  const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!inputMessage.trim() || !selectedUserId) return;
+    if (!inputMessage.trim() || !currentUser) return;
 
     if (editingMessageId) {
-      setMessages((prev) => ({
-        ...prev,
-        [selectedUserId]: prev[selectedUserId].map((msg) =>
-          msg.id === editingMessageId
-            ? { ...msg, content: inputMessage.trim() }
-            : msg
-        ),
-      }));
+      await updateDoc(doc(db, "messages", editingMessageId), {
+        content: inputMessage.trim(),
+      });
       setEditingMessageId(null);
       setInputMessage("");
       return;
     }
 
-    const newMessage: ChatMessage = {
-      id: Date.now().toString(),
-      senderId: "me",
-      receiverId: selectedUserId,
+    await addDoc(collection(db, "messages"), {
+      senderId: currentUser.id,
+      senderName: currentUser.name || currentUser.email,
+      senderAvatar: currentUser.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser.name || currentUser.email || 'U')}`,
+      receiverId: activeChannelId,
       content: inputMessage.trim(),
-      timestamp: new Date().toLocaleTimeString([], {
+      timestamp: new Date().toISOString(),
+      displayTime: new Date().toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",
-      }),
-    };
-
-    setMessages((prev) => ({
-      ...prev,
-      [selectedUserId]: [...(prev[selectedUserId] || []), newMessage],
-    }));
+      })
+    });
+    
     setInputMessage("");
   };
 
-  const handleDeleteMessage = (messageId: string) => {
-    if (!selectedUserId) return;
-    setMessages((prev) => ({
-      ...prev,
-      [selectedUserId]: prev[selectedUserId].filter((msg) => msg.id !== messageId),
-    }));
+  const handleDeleteMessage = async (messageId: string) => {
+    await deleteDoc(doc(db, "messages", messageId));
   };
 
   const handleEditInitiate = (msg: ChatMessage) => {
@@ -153,15 +164,17 @@ export function Chat({ team, selectedUserId, setSelectedUserId }: ChatProps) {
       else if (file.type.startsWith("video/")) fileType = "video";
       else if (file.type.startsWith("audio/")) fileType = "audio";
 
-      const newMessage: ChatMessage = {
-        id: Date.now().toString(),
-        senderId: "me",
-        receiverId: selectedUserId,
+      const newMessage = {
+        senderId: currentUser.id,
+        senderName: currentUser.name || currentUser.email,
+        senderAvatar: currentUser.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser.name || currentUser.email || 'U')}`,
+        receiverId: activeChannelId,
         content: "",
-        timestamp: new Date().toLocaleTimeString([], {
+        displayTime: new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
         }),
+        timestamp: new Date().toISOString(),
         attachment: {
           type: fileType,
           url: reader.result as string,
@@ -169,10 +182,7 @@ export function Chat({ team, selectedUserId, setSelectedUserId }: ChatProps) {
         },
       };
 
-      setMessages((prev) => ({
-        ...prev,
-        [selectedUserId]: [...(prev[selectedUserId] || []), newMessage],
-      }));
+      addDoc(collection(db, "messages"), newMessage);
       setShowAttachmentMenu(false);
     };
     reader.readAsDataURL(file);
@@ -220,8 +230,12 @@ export function Chat({ team, selectedUserId, setSelectedUserId }: ChatProps) {
         </div>
 
         <div className="flex-1 overflow-y-auto no-scrollbar">
-          {filteredTeam.map((member) => {
-            const memberMessages = messages[member.id] || [];
+          {[{ ...teamChannel, isChannel: true }, ...filteredTeam].map((member) => {
+            const memberMessages = messages.filter(msg => {
+               if (member.id === 'team_chat') return msg.receiverId === 'team_chat';
+               return (msg.senderId === currentUser?.id && msg.receiverId === member.id) || 
+                      (msg.senderId === member.id && msg.receiverId === currentUser?.id);
+            });
             const lastMessage = memberMessages[memberMessages.length - 1];
 
             return (
@@ -230,27 +244,35 @@ export function Chat({ team, selectedUserId, setSelectedUserId }: ChatProps) {
                 onClick={() => setSelectedUserId(member.id)}
                 className={cn(
                   "w-full px-3 py-2 flex items-center gap-3 hover:bg-white/5 transition-colors border-b border-white/5 text-left",
-                  selectedUserId === member.id && "bg-white/10",
+                  activeChannelId === member.id && "bg-white/10",
                 )}
               >
                 <div className="relative flex-shrink-0">
-                  <img
-                    src={
-                      member.avatar ||
-                      `https://ui-avatars.com/api/?name=${encodeURIComponent(member.name)}`
-                    }
-                    alt={member.name}
-                    className="w-8 h-8 rounded-full object-cover"
-                  />
-                  <div
-                    className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-[#011017] ${
-                      member.status === "on-leave"
-                        ? "bg-amber-500"
-                        : member.status === "inactive"
-                          ? "bg-red-500"
-                          : "bg-green-500"
-                    }`}
-                  ></div>
+                  {member.isChannel ? (
+                    <div className="w-8 h-8 rounded-full bg-[#0ca3e5]/20 flex items-center justify-center text-[#0ca3e5]">
+                      <Users size={16} />
+                    </div>
+                  ) : (
+                    <img
+                      src={
+                        member.avatar ||
+                        `https://ui-avatars.com/api/?name=${encodeURIComponent(member.name)}`
+                      }
+                      alt={member.name}
+                      className="w-8 h-8 rounded-full object-cover"
+                    />
+                  )}
+                  {!member.isChannel && (
+                    <div
+                      className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-[#011017] ${
+                        member.status === "on-leave"
+                          ? "bg-amber-500"
+                          : member.status === "inactive"
+                            ? "bg-red-500"
+                            : "bg-green-500"
+                      }`}
+                    ></div>
+                  )}
                 </div>
                 <div className="flex-1 min-w-0 flex flex-col justify-center">
                   <div className="flex justify-between items-baseline mb-0.5">
@@ -259,15 +281,15 @@ export function Chat({ team, selectedUserId, setSelectedUserId }: ChatProps) {
                     </h4>
                     {lastMessage && (
                       <span className="text-[10px] text-gray-500 whitespace-nowrap">
-                        {lastMessage.timestamp}
+                        {lastMessage.displayTime || lastMessage.timestamp}
                       </span>
                     )}
                   </div>
                   <p className="text-[12px] text-gray-400 truncate leading-tight">
                     {lastMessage
-                      ? lastMessage.senderId === "me"
+                      ? lastMessage.senderId === currentUser?.id
                         ? `You: ${lastMessage.content || "Attachment"}`
-                        : lastMessage.content || "Attachment"
+                        : `${lastMessage.senderName?.split(' ')[0] || 'User'}: ${lastMessage.content || "Attachment"}`
                       : member.role}
                   </p>
                 </div>
@@ -278,7 +300,7 @@ export function Chat({ team, selectedUserId, setSelectedUserId }: ChatProps) {
       </div>
 
       {/* Main Chat Area */}
-      {selectedUserId && selectedUser ? (
+      {selectedUser ? (
         <div
           className={cn(
             "flex-1 flex flex-col bg-transparent w-full h-full relative"
@@ -326,7 +348,7 @@ export function Chat({ team, selectedUserId, setSelectedUserId }: ChatProps) {
               </div>
             ) : (
               currentMessages.map((msg, idx) => {
-                const isMe = msg.senderId === "me";
+                const isMe = msg.senderId === currentUser?.id;
                 const showAvatar =
                   idx === 0 ||
                   currentMessages[idx - 1].senderId !== msg.senderId;
@@ -341,7 +363,8 @@ export function Chat({ team, selectedUserId, setSelectedUserId }: ChatProps) {
                   >
                     {!isMe && showAvatar ? (
                       <img
-                        src={selectedUser.avatar}
+                        src={msg.senderAvatar || 'https://ui-avatars.com/api/?name=User'}
+                        title={msg.senderName}
                         className="w-6 h-6 rounded-full mr-2 self-end mb-1 object-cover"
                       />
                     ) : !isMe ? (
@@ -367,12 +390,16 @@ export function Chat({ team, selectedUserId, setSelectedUserId }: ChatProps) {
 
                     <div
                       className={cn(
-                        "rounded-xl px-3 py-2 shadow-sm relative",
+                        "rounded-xl px-3 py-2 shadow-sm relative flex flex-col",
                         isMe
                           ? "bg-[#0ca3e5] text-[#011017] rounded-br-[4px]"
                           : "bg-white/5 border border-white/5 text-gray-200 rounded-bl-[4px]",
                       )}
                     >
+                      {!isMe && showAvatar && activeChannelId === 'team_chat' && (
+                        <span className="text-[10px] font-semibold text-[#0ca3e5] mb-1 leading-none">{msg.senderName}</span>
+                      )}
+                      
                       {msg.attachment && (
                         <div className="mb-1 w-full max-w-sm rounded-lg overflow-hidden">
                           {msg.attachment.type === "image" && (
